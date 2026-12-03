@@ -1,0 +1,8 @@
+{
+  "name": "CommLab — Analog Communication Systems Simulator",
+  "description": "Interactive, mathematically rigorous analog communication systems and signal transformation simulator for ECEG-3174 featuring real client-side DSP, FM Bessel analysis, superheterodyne tuning, SNR threshold curves, and link budget engineering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
