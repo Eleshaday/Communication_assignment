@@ -17,6 +17,7 @@ interface TransformInspectorPlotProps {
   stageLabel: string;
   isBandpassStage: boolean;
   carrierFreqHz: number;
+  forcedMode?: 'hilbert' | 'fourier' | 'autocorr';
   height?: number;
 }
 
@@ -29,12 +30,15 @@ export const TransformInspectorPlot: React.FC<TransformInspectorPlotProps> = ({
   stageLabel,
   isBandpassStage,
   carrierFreqHz,
+  forcedMode,
   height = 230,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 520, height });
-  const [mode, setMode] = useState<TransformMode>('hilbert');
+  const [internalMode, setInternalMode] = useState<TransformMode>('hilbert');
+  const mode = forcedMode ?? internalMode;
+  const setMode = setInternalMode;
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -280,26 +284,28 @@ export const TransformInspectorPlot: React.FC<TransformInspectorPlotProps> = ({
         <h3 className="text-xs font-semibold text-slate-200 tracking-wide whitespace-nowrap">
           {title}
         </h3>
-        <div className="flex items-center bg-[#0B0F17] border border-slate-800 rounded p-0.5">
-          {(
-            [
-              { id: 'hilbert', label: 'Hilbert & Env' },
-              { id: 'fourier', label: 'Fourier Mag/∠' },
-              { id: 'autocorr', label: 'Autocorr R_xx(τ)' },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setMode(t.id)}
-              className={`px-2 py-0.5 text-[10px] font-medium rounded transition-colors whitespace-nowrap ${
-                mode === t.id ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {!forcedMode && (
+          <div className="flex items-center bg-[#0B0F17] border border-slate-800 rounded p-0.5">
+            {(
+              [
+                { id: 'hilbert', label: 'Hilbert & Env' },
+                { id: 'fourier', label: 'Fourier Mag/∠' },
+                { id: 'autocorr', label: 'Autocorr R_xx(τ)' },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setMode(t.id)}
+                className={`px-2 py-0.5 text-[10px] font-medium rounded transition-colors whitespace-nowrap ${
+                  mode === t.id ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div ref={containerRef} className="w-full relative">

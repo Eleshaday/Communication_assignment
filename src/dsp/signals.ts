@@ -48,7 +48,7 @@ export function generateMessageSignal(
   } else if (params.sourceType === 'multitone') {
     // Three harmonically clean tones normalized so peak <= A_m
     const f1 = fm;
-    const f2 = fm * 2.0;
+    const f2 = params.messageFreq2 ?? fm * 2.0;
     const f3 = fm * 3.0;
     let peak = 1e-9;
     for (let i = 0; i < n; i++) {
@@ -118,7 +118,10 @@ export function getMessageBandwidthHz(params: SimParams): number {
     case 'sine':
       return Math.max(80, params.messageFreq);
     case 'multitone':
-      return Math.max(240, params.messageFreq * 3.2);
+      return Math.max(
+        240,
+        Math.max(params.messageFreq * 3.2, (params.messageFreq2 ?? params.messageFreq * 2.0) * 1.15)
+      );
     case 'triangle':
       return Math.min(3600, Math.max(240, params.messageFreq * 5));
     case 'pulse':

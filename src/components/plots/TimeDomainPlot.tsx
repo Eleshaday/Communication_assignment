@@ -16,6 +16,10 @@ interface TimeDomainPlotProps {
   traceColor: string;
   traceLabel: string;
   showEnvelopeOption?: boolean;
+  overlaySignal?: Float64Array | null;
+  overlayColor?: string;
+  overlayLabel?: string;
+  defaultWindowMs?: number;
   height?: number;
 }
 
@@ -28,12 +32,16 @@ export const TimeDomainPlot: React.FC<TimeDomainPlotProps> = ({
   traceColor,
   traceLabel,
   showEnvelopeOption = false,
+  overlaySignal = null,
+  overlayColor = '#94A3B8',
+  overlayLabel,
+  defaultWindowMs = 10,
   height = 220,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 520, height });
-  const [windowMs, setWindowMs] = useState<number>(10);
+  const [windowMs, setWindowMs] = useState<number>(defaultWindowMs);
   const [showEnvelope, setShowEnvelope] = useState<boolean>(true);
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
 
@@ -73,6 +81,10 @@ export const TimeDomainPlot: React.FC<TimeDomainPlotProps> = ({
     for (let i = 0; i < visibleSamples; i++) {
       const a = Math.abs(signal[i]);
       if (a > maxAbs) maxAbs = a;
+      if (overlaySignal && i < overlaySignal.length) {
+        const oa = Math.abs(overlaySignal[i]);
+        if (oa > maxAbs) maxAbs = oa;
+      }
     }
     const yBound = maxAbs * 1.18;
 
@@ -93,11 +105,31 @@ export const TimeDomainPlot: React.FC<TimeDomainPlotProps> = ({
     ctx.rect(rect.left, rect.top, rect.width, rect.height);
     ctx.clip();
 
-    // Draw main waveform (downsample min/max envelope per pixel if very dense to prevent visual aliasing)
+    const step = Math.max(1, Math.floor(visibleSamples / (rect.width * 2)));
+
+    // Optional faint previous-stage comparison waveform
+    if (overlaySignal) {
+      ctx.save();
+      ctx.strokeStyle = overlayColor;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      const maxOv = Math.min(visibleSamples, overlaySignal.length);
+      for (let i = 0; i < maxOv; i += step) {
+        const px = xToPx((i / fs) * 1000);
+        const py = yToPx(overlaySignal[i]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw main waveform
     ctx.strokeStyle = traceColor;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    const step = Math.max(1, Math.floor(visibleSamples / (rect.width * 2)));
     for (let i = 0; i < visibleSamples; i += step) {
       const tMs = (i / fs) * 1000;
       const px = xToPx(tMs);
@@ -140,6 +172,9 @@ export const TimeDomainPlot: React.FC<TimeDomainPlotProps> = ({
     const legend: Array<{ label: string; color: string; dashed?: boolean }> = [
       { label: traceLabel, color: traceColor },
     ];
+    if (overlaySignal && overlayLabel) {
+      legend.push({ label: overlayLabel, color: overlayColor, dashed: true });
+    }
     if (drawEnv) {
       legend.push({ label: '±|z(t)| Envelope', color: TRACE_COLORS.theory, dashed: true });
     }
@@ -149,7 +184,7 @@ export const TimeDomainPlot: React.FC<TimeDomainPlotProps> = ({
       ? `t = ${pxToX(mouse.x).toFixed(2)} ms | v = ${pxToY(mouse.y).toFixed(3)} V`
       : null;
     drawCrosshair(ctx, rect, mouse, crosshairText);
-  }, [signal, fs, traceColor, traceLabel, windowMs, showEnvelope, showEnvelopeOption, size, mouse]);
+  }, [signal, fs, traceColor, traceLabel, overlaySignal, overlayColor, overlayLabel, windowMs, showEnvelope, showEnvelopeOption, size, mouse]);
 
   return (
     <div className="bg-[#111827] border border-slate-800 rounded-md p-3 flex flex-col gap-2">

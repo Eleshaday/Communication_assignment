@@ -18,6 +18,9 @@ interface FrequencyPlotProps {
   theoreticalBwHz?: number;
   carrierFreqHz?: number;
   isBandpassStage?: boolean;
+  overlaySignal?: Float64Array | null;
+  overlayColor?: string;
+  overlayLabel?: string;
   height?: number;
 }
 
@@ -30,6 +33,9 @@ export const FrequencyPlot: React.FC<FrequencyPlotProps> = ({
   theoreticalBwHz,
   carrierFreqHz,
   isBandpassStage = false,
+  overlaySignal = null,
+  overlayColor = '#94A3B8',
+  overlayLabel,
   height = 220,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -51,6 +57,10 @@ export const FrequencyPlot: React.FC<FrequencyPlotProps> = ({
   }, [height]);
 
   const spec = useMemo(() => computeSpectrum(signal, fs, 'hann'), [signal, fs]);
+  const overlaySpec = useMemo(
+    () => (overlaySignal ? computeSpectrum(overlaySignal, fs, 'hann') : null),
+    [overlaySignal, fs]
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -159,6 +169,40 @@ export const FrequencyPlot: React.FC<FrequencyPlotProps> = ({
       ctx.setLineDash([]);
     }
 
+    // Optional previous-stage spectrum overlay
+    if (overlaySpec) {
+      const ovYData =
+        viewType === 'mag'
+          ? scaleMode === 'db'
+            ? overlaySpec.magDb
+            : overlaySpec.magLinear
+          : scaleMode === 'db'
+          ? overlaySpec.psdDb
+          : overlaySpec.psdLinear;
+      ctx.save();
+      ctx.strokeStyle = overlayColor;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      let ovStarted = false;
+      for (let i = 0; i < overlaySpec.freqs.length; i++) {
+        const fKhz = overlaySpec.freqs[i] / 1000;
+        if (fKhz > maxFreqKhz) break;
+        const px = xToPx(fKhz);
+        const val = Math.max(yMin, Math.min(yMax, ovYData[i]));
+        const py = yToPx(val);
+        if (!ovStarted) {
+          ctx.moveTo(px, py);
+          ovStarted = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Spectrum fill + crisp stroke
     ctx.strokeStyle = traceColor;
     ctx.lineWidth = 1.4;
@@ -195,6 +239,9 @@ export const FrequencyPlot: React.FC<FrequencyPlotProps> = ({
     const legend: Array<{ label: string; color: string; dashed?: boolean }> = [
       { label: traceLabel, color: traceColor },
     ];
+    if (overlaySpec && overlayLabel) {
+      legend.push({ label: overlayLabel, color: overlayColor, dashed: true });
+    }
     if (theoreticalBwHz) {
       legend.push({
         label: `B_T = ${(theoreticalBwHz / 1000).toFixed(2)} kHz`,
@@ -209,7 +256,7 @@ export const FrequencyPlot: React.FC<FrequencyPlotProps> = ({
       ? `f = ${pxToX(mouse.x).toFixed(2)} kHz | ${pxToY(mouse.y).toFixed(2)} ${unit}`
       : null;
     drawCrosshair(ctx, rect, mouse, crosshairText);
-  }, [spec, fs, traceColor, traceLabel, scaleMode, viewType, theoreticalBwHz, carrierFreqHz, isBandpassStage, size, mouse]);
+  }, [spec, overlaySpec, overlayColor, overlayLabel, fs, traceColor, traceLabel, scaleMode, viewType, theoreticalBwHz, carrierFreqHz, isBandpassStage, size, mouse]);
 
   return (
     <div className="bg-[#111827] border border-slate-800 rounded-md p-3 flex flex-col gap-2">

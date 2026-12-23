@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Send, Trash2 } from 'lucide-react';
+import { InfoTooltip } from '../components/InfoTooltip';
+import { TheoryButton } from '../components/TheoryButton';
 import {
   drawAxesAndGrid,
   PlotRect,
@@ -10,6 +12,9 @@ import { CascadeStage, computeLinkBudget, LinkBudgetInput } from '../dsp/theory'
 
 interface LinkBudgetModuleProps {
   onSendCnrToSimulator: (cnrDb: number) => void;
+  theoryOpen: boolean;
+  onToggleTheory: () => void;
+  verifyStagesPatch?: { nonce: number; stages: CascadeStage[] } | null;
 }
 
 const DEFAULT_STAGES: CascadeStage[] = [
@@ -20,15 +25,18 @@ const DEFAULT_STAGES: CascadeStage[] = [
 
 export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
   onSendCnrToSimulator,
+  theoryOpen,
+  onToggleTheory,
+  verifyStagesPatch,
 }) => {
   const [input, setInput] = useState<LinkBudgetInput>({
-    txPowerDbm: 30,        // 1 Watt TX
+    txPowerDbm: 30,
     txGainDbi: 6,
     rxGainDbi: 4,
     carrierFreqMhz: 915,
     distanceKm: 12,
     miscLossDb: 3,
-    bandwidthHz: 200000,   // 200 kHz FM broadcast channel
+    bandwidthHz: 200000,
     temperatureK: 290,
     requiredCnrDb: 12,
     stages: DEFAULT_STAGES,
@@ -37,17 +45,25 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
 
   const result = useMemo(() => computeLinkBudget(input), [input]);
 
-  // Cascade power profile canvas
+  useEffect(() => {
+    if (verifyStagesPatch) {
+      setInput((prev) => ({
+        ...prev,
+        stages: verifyStagesPatch.stages.map((s) => ({ ...s })),
+      }));
+    }
+  }, [verifyStagesPatch]);
+
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartCanvasRef = useRef<HTMLCanvasElement>(null);
-  const [chartSize, setChartSize] = useState({ width: 700, height: 260 });
+  const [chartSize, setChartSize] = useState({ width: 700, height: 265 });
 
   useEffect(() => {
     const el = chartContainerRef.current;
     if (!el) return;
     const obs = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width;
-      if (w && w > 50) setChartSize({ width: w, height: 260 });
+      if (w && w > 50) setChartSize({ width: w, height: 265 });
     });
     obs.observe(el);
     return () => obs.disconnect();
@@ -85,7 +101,6 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
       yTickCount: 6,
     });
 
-    // Clear numeric x ticks along bottom and replace with stage names
     ctx.fillStyle = '#111827';
     ctx.fillRect(rect.left - 10, rect.bottom + 2, rect.width + 24, 42);
 
@@ -94,7 +109,6 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
     ctx.rect(rect.left, rect.top, rect.width, rect.height);
     ctx.clip();
 
-    // Receiver Noise Floor horizontal reference line
     const nfY = yToPx(result.rxNoiseFloorDbm);
     ctx.strokeStyle = TRACE_COLORS.channel;
     ctx.lineWidth = 1.25;
@@ -115,7 +129,6 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
       nfY - 4
     );
 
-    // Draw power cascade trajectory
     const stepX = levels.length > 1 ? rect.width / (levels.length - 1) : rect.width;
     ctx.strokeStyle = TRACE_COLORS.original;
     ctx.lineWidth = 2.2;
@@ -128,7 +141,6 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
     });
     ctx.stroke();
 
-    // Nodes & dBm value callouts
     levels.forEach((lvl, idx) => {
       const px = rect.left + idx * stepX;
       const py = yToPx(lvl.powerDbm);
@@ -156,7 +168,6 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
 
     ctx.restore();
 
-    // Stage X labels
     ctx.font = '10px "IBM Plex Sans", sans-serif';
     ctx.fillStyle = '#CBD5E1';
     ctx.textBaseline = 'top';
@@ -214,120 +225,33 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Header + Send to Simulator Action */}
-      <div className="bg-[#111827] border border-slate-800 rounded-md p-3.5 flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-100">
-            RF Link Budget &amp; Friis Cascaded Noise Figure Calculator
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            F_total = F_1 + (F_2 − 1)/G_1 + (F_3 − 1)/(G_1·G_2) · Reorder stages to verify why LNA placement dominates system NF.
-          </p>
-        </div>
+    <div className="flex flex-col lg:flex-row flex-1 min-h-0">
+      {/* Compact Tab-Specific Sidebar */}
+      <aside className="w-full lg:w-[290px] shrink-0 bg-[#0F1522] border-b lg:border-b-0 lg:border-r border-slate-800 p-3 flex flex-col gap-3 lg:overflow-y-auto">
+        <div className="bg-[#111827] border border-slate-800 rounded-md p-3 flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-semibold text-slate-100">Link Budget Parameters</h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                FSPL = 20log₁₀(d) + 20log₁₀(f) + 32.45
+              </p>
+            </div>
+            <TheoryButton active={theoryOpen} onClick={onToggleTheory} />
+          </div>
 
-        <button
-          type="button"
-          onClick={handleSendCnr}
-          className="flex items-center gap-2 px-3.5 py-2 rounded bg-sky-500 text-slate-950 font-semibold text-xs hover:bg-sky-400 transition-colors whitespace-nowrap"
-        >
-          <Send className="w-3.5 h-3.5" />
-          {appliedNotice
-            ? `Applied ${Math.max(-5, Math.min(45, result.cnrDb)).toFixed(1)} dB CNR`
-            : `Send CNR (${result.cnrDb.toFixed(1)} dB) to Simulator Channel`}
-        </button>
-      </div>
-
-      {/* Primary KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
-        <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
-          <span className="text-[10px] text-slate-400 block">FSPL</span>
-          <span className="text-sm font-mono font-semibold text-rose-300 tabular-nums">
-            {result.fsplDb.toFixed(1)} dB
-          </span>
-          <span className="text-[10px] font-mono text-slate-500 block">Free-Space Loss</span>
-        </div>
-        <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
-          <span className="text-[10px] text-slate-400 block">Received Power P_rx</span>
-          <span className="text-sm font-mono font-semibold text-slate-100 tabular-nums">
-            {result.rxPowerDbm.toFixed(1)} dBm
-          </span>
-          <span className="text-[10px] font-mono text-slate-500 block">EIRP {result.eirpDbm.toFixed(1)} dBm</span>
-        </div>
-        <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
-          <span className="text-[10px] text-slate-400 block">Cascaded NF_total</span>
-          <span className="text-sm font-mono font-semibold text-amber-300 tabular-nums">
-            {result.totalNfDb.toFixed(2)} dB
-          </span>
-          <span className="text-[10px] font-mono text-slate-500 block tabular-nums">
-            F = {result.totalNoiseFactor.toFixed(2)} · T_e={result.equivalentNoiseTempK.toFixed(0)}K
-          </span>
-        </div>
-        <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
-          <span className="text-[10px] text-slate-400 block">RX Noise Floor</span>
-          <span className="text-sm font-mono font-semibold text-slate-100 tabular-nums">
-            {result.rxNoiseFloorDbm.toFixed(1)} dBm
-          </span>
-          <span className="text-[10px] font-mono text-slate-500 block tabular-nums">
-            kTB = {result.thermalNoiseFloorDbm.toFixed(1)} dBm
-          </span>
-        </div>
-        <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
-          <span className="text-[10px] text-slate-400 block">Resulting CNR</span>
-          <span
-            className={`text-sm font-mono font-semibold tabular-nums ${
-              result.cnrDb >= input.requiredCnrDb ? 'text-emerald-300' : 'text-rose-400'
-            }`}
-          >
-            {result.cnrDb.toFixed(1)} dB
-          </span>
-          <span className="text-[10px] font-mono text-slate-500 block">At Demod Input</span>
-        </div>
-        <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
-          <span className="text-[10px] text-slate-400 block">RX Sensitivity</span>
-          <span className="text-sm font-mono font-semibold text-sky-300 tabular-nums">
-            {result.sensitivityDbm.toFixed(1)} dBm
-          </span>
-          <span className="text-[10px] font-mono text-slate-500 block">
-            For {input.requiredCnrDb} dB CNR
-          </span>
-        </div>
-        <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
-          <span className="text-[10px] text-slate-400 block">Link Margin</span>
-          <span
-            className={`text-sm font-mono font-semibold tabular-nums ${
-              result.linkMarginDb >= 0 ? 'text-emerald-300' : 'text-rose-400'
-            }`}
-          >
-            {result.linkMarginDb >= 0 ? `+${result.linkMarginDb.toFixed(1)}` : result.linkMarginDb.toFixed(1)} dB
-          </span>
-          <span className="text-[10px] font-mono text-slate-500 block">
-            {result.linkMarginDb >= 0 ? 'Link Closed' : 'Below Sensitivity'}
-          </span>
-        </div>
-      </div>
-
-      {/* Inputs + Receiver Cascade Editor */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
-        {/* RF Propagation & Link Parameters */}
-        <div className="xl:col-span-5 bg-[#111827] border border-slate-800 rounded-md p-3.5 flex flex-col gap-3">
-          <h3 className="text-xs font-semibold text-slate-200">
-            Transmitter, Propagation &amp; Channel Parameters
-          </h3>
-
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             {[
-              { label: 'TX Power P_tx (dBm)', key: 'txPowerDbm', step: 1 },
-              { label: 'TX Antenna Gain G_tx (dBi)', key: 'txGainDbi', step: 0.5 },
-              { label: 'RX Antenna Gain G_rx (dBi)', key: 'rxGainDbi', step: 0.5 },
-              { label: 'Carrier Frequency (MHz)', key: 'carrierFreqMhz', step: 10 },
-              { label: 'Link Distance d (km)', key: 'distanceKm', step: 0.5 },
-              { label: 'Misc / Cable Losses (dB)', key: 'miscLossDb', step: 0.5 },
-              { label: 'Channel Bandwidth B (Hz)', key: 'bandwidthHz', step: 1000 },
-              { label: 'Noise Temp T (K)', key: 'temperatureK', step: 10 },
+              { label: 'P_tx (dBm)', key: 'txPowerDbm', step: 1 },
+              { label: 'G_tx (dBi)', key: 'txGainDbi', step: 0.5 },
+              { label: 'G_rx (dBi)', key: 'rxGainDbi', step: 0.5 },
+              { label: 'Freq (MHz)', key: 'carrierFreqMhz', step: 10 },
+              { label: 'Dist (km)', key: 'distanceKm', step: 0.5 },
+              { label: 'Loss (dB)', key: 'miscLossDb', step: 0.5 },
+              { label: 'BW (Hz)', key: 'bandwidthHz', step: 1000 },
+              { label: 'Temp (K)', key: 'temperatureK', step: 10 },
             ].map((field) => (
-              <label key={field.key} className="flex flex-col gap-1 text-xs">
-                <span className="text-slate-400 text-[11px]">{field.label}</span>
+              <label key={field.key} className="flex flex-col gap-1">
+                <span className="text-slate-400 text-[10.5px]">{field.label}</span>
                 <input
                   type="number"
                   step={field.step}
@@ -338,18 +262,125 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
                       setInput((prev) => ({ ...prev, [field.key]: val }));
                     }
                   }}
-                  className="bg-[#0B0F17] border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 tabular-nums focus:outline-none focus:border-sky-400"
+                  className="bg-[#0B0F17] border border-slate-700 rounded px-2 py-1 text-xs font-mono text-slate-100 tabular-nums focus:outline-none focus:border-sky-400"
                 />
               </label>
             ))}
           </div>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-400 text-[10.5px] inline-flex items-center gap-1">
+              Required CNR (dB)
+              <InfoTooltip text="Minimum CNR needed at the demodulator input to determine receiver sensitivity and link margin." />
+            </span>
+            <input
+              type="number"
+              step={0.5}
+              value={input.requiredCnrDb}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                if (!Number.isNaN(val)) setInput((prev) => ({ ...prev, requiredCnrDb: val }));
+              }}
+              className="bg-[#0B0F17] border border-slate-700 rounded px-2 py-1 text-xs font-mono text-slate-100 tabular-nums focus:outline-none focus:border-sky-400"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={handleSendCnr}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-sky-500 text-slate-950 font-semibold text-xs hover:bg-sky-400 transition-colors"
+          >
+            <Send className="w-3.5 h-3.5" />
+            {appliedNotice
+              ? `Applied ${Math.max(-5, Math.min(45, result.cnrDb)).toFixed(1)} dB CNR`
+              : `Send CNR (${result.cnrDb.toFixed(1)} dB) to Transceiver`}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Stage */}
+      <main className="flex-1 min-w-0 p-3.5 overflow-y-auto flex flex-col gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
+          <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
+            <span className="text-[10px] text-slate-400 block">FSPL</span>
+            <span className="text-sm font-mono font-semibold text-rose-300 tabular-nums">
+              {result.fsplDb.toFixed(1)} dB
+            </span>
+          </div>
+          <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
+            <span className="text-[10px] text-slate-400 block">P_rx</span>
+            <span className="text-sm font-mono font-semibold text-slate-100 tabular-nums">
+              {result.rxPowerDbm.toFixed(1)} dBm
+            </span>
+          </div>
+          <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
+            <span className="text-[10px] text-slate-400 block">Cascaded NF</span>
+            <span className="text-sm font-mono font-semibold text-amber-300 tabular-nums">
+              {result.totalNfDb.toFixed(2)} dB
+            </span>
+          </div>
+          <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
+            <span className="text-[10px] text-slate-400 block">Noise Floor</span>
+            <span className="text-sm font-mono font-semibold text-slate-100 tabular-nums">
+              {result.rxNoiseFloorDbm.toFixed(1)} dBm
+            </span>
+          </div>
+          <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
+            <span className="text-[10px] text-slate-400 block">Resulting CNR</span>
+            <span
+              className={`text-sm font-mono font-semibold tabular-nums ${
+                result.cnrDb >= input.requiredCnrDb ? 'text-emerald-300' : 'text-rose-400'
+              }`}
+            >
+              {result.cnrDb.toFixed(1)} dB
+            </span>
+          </div>
+          <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
+            <span className="text-[10px] text-slate-400 block">Sensitivity</span>
+            <span className="text-sm font-mono font-semibold text-sky-300 tabular-nums">
+              {result.sensitivityDbm.toFixed(1)} dBm
+            </span>
+          </div>
+          <div className="bg-[#111827] border border-slate-800 rounded-md px-3 py-2">
+            <span className="text-[10px] text-slate-400 block">Link Margin</span>
+            <span
+              className={`text-sm font-mono font-semibold tabular-nums ${
+                result.linkMarginDb >= 0 ? 'text-emerald-300' : 'text-rose-400'
+              }`}
+            >
+              {result.linkMarginDb >= 0
+                ? `+${result.linkMarginDb.toFixed(1)}`
+                : result.linkMarginDb.toFixed(1)}{' '}
+              dB
+            </span>
+          </div>
+        </div>
+
+        {/* Power-Level Cascade Chart */}
+        <div className="bg-[#111827] border border-slate-800 rounded-md p-3.5 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="text-xs font-semibold text-slate-200">
+              End-to-End Link Power Cascade (TX → Propagation → RX Front-End → Demodulator)
+            </h3>
+            <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+              Demod Input: {result.stageLevelsDbm[result.stageLevelsDbm.length - 1]?.powerDbm.toFixed(1)} dBm
+            </span>
+          </div>
+          <div ref={chartContainerRef} className="w-full">
+            <canvas
+              ref={chartCanvasRef}
+              style={{ width: chartSize.width, height: chartSize.height }}
+              className="block"
+            />
+          </div>
         </div>
 
         {/* Multi-Stage Receiver Cascade Table (Friis Formula) */}
-        <div className="xl:col-span-7 bg-[#111827] border border-slate-800 rounded-md p-3.5 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-slate-200">
-              Receiver Front-End Cascade (Friis Noise Figure)
+        <div className="bg-[#111827] border border-slate-800 rounded-md p-3.5 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
+              Receiver Front-End Cascade — Friis Noise Figure
+              <InfoTooltip text="F_total = F_1 + (F_2−1)/G_1 + (F_3−1)/(G_1·G_2). Move the LNA after the mixer to watch total NF jump dramatically." />
             </h3>
             <button
               type="button"
@@ -375,7 +406,6 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-800/70">
                 {input.stages.map((stage, idx) => {
-                  // Compute individual Friis noise factor contribution for educational clarity
                   let prevGainLin = 1;
                   for (let k = 0; k < idx; k++) {
                     prevGainLin *= Math.pow(10, input.stages[k].gainDb / 10);
@@ -461,29 +491,10 @@ export const LinkBudgetModule: React.FC<LinkBudgetModuleProps> = ({
             </table>
           </div>
           <p className="text-[11px] text-slate-400 font-mono">
-            Total Receiver Chain Gain: {result.totalGainDb.toFixed(1)} dB · Swap LNA and Mixer using the arrow buttons to verify Friis first-stage dominance.
+            Total Receiver Gain: {result.totalGainDb.toFixed(1)} dB · T_e = {result.equivalentNoiseTempK.toFixed(0)} K · kTB = {result.thermalNoiseFloorDbm.toFixed(1)} dBm
           </p>
         </div>
-      </div>
-
-      {/* Power-Level Cascade Chart */}
-      <div className="bg-[#111827] border border-slate-800 rounded-md p-3.5 flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold text-slate-200">
-            End-to-End Link Power Cascade (TX Output → Propagation → RX Front-End → Demodulator)
-          </h3>
-          <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-            Demod Input: {result.stageLevelsDbm[result.stageLevelsDbm.length - 1]?.powerDbm.toFixed(1)} dBm
-          </span>
-        </div>
-        <div ref={chartContainerRef} className="w-full">
-          <canvas
-            ref={chartCanvasRef}
-            style={{ width: chartSize.width, height: chartSize.height }}
-            className="block"
-          />
-        </div>
-      </div>
+      </main>
     </div>
   );
 };

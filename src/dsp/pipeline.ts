@@ -1,6 +1,7 @@
 import { applyChannel } from './channel';
 import { applyDeEmphasis, applyRfIfTunerFilter, demodulateSignal } from './demodulators';
 import { measureOccupiedBandwidth } from './fft';
+import { hilbertTransform } from './hilbert';
 import { applyPreEmphasis, modulateSignal } from './modulators';
 import {
   computeReconstructionMetrics,
@@ -67,6 +68,12 @@ export function runTransceiverPipeline(
   const preemphasis = params.emphasisEnabled
     ? applyPreEmphasis(source, fs, params.emphasisTauUs)
     : source;
+
+  // Tap-point export: exact Hilbert transform H{m(t)} used for SSB/VSB sideband shaping
+  const hilbert =
+    params.scheme === 'SSB-USB' || params.scheme === 'SSB-LSB' || params.scheme === 'VSB'
+      ? hilbertTransform(preemphasis)
+      : undefined;
 
   // Stage 3: Modulator
   const modRes = modulateSignal(preemphasis, {
@@ -207,6 +214,7 @@ export function runTransceiverPipeline(
     stages: {
       source,
       preemphasis,
+      hilbert,
       modulated,
       channel,
       tuner,

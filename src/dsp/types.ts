@@ -37,7 +37,8 @@ export interface SimParams {
   // Source parameters
   sourceType: InputSourceType;
   messageAmp: number;       // A_m (V)
-  messageFreq: number;      // f_m (Hz)
+  messageFreq: number;      // f_m or f_m1 (Hz)
+  messageFreq2?: number;    // Optional f_m2 for multi-tone (Hz)
   pulseDuty: number;        // 0.1 to 0.9
 
   // Modulation parameters
@@ -70,6 +71,7 @@ export const DEFAULT_SIM_PARAMS: SimParams = {
   sourceType: 'sine',
   messageAmp: 1.0,
   messageFreq: 400,
+  messageFreq2: 800,
   pulseDuty: 0.5,
 
   scheme: 'AM',
@@ -97,6 +99,7 @@ export const DEFAULT_SIM_PARAMS: SimParams = {
 export interface StageSignals {
   source: Float64Array;
   preemphasis: Float64Array;
+  hilbert?: Float64Array;
   modulated: Float64Array;
   channel: Float64Array;
   tuner: Float64Array;
